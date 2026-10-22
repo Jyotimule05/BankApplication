@@ -1,0 +1,12 @@
+
+spring:
+  application:
+    name: banking
+
+  profiles:
+    active: dev
+
+app:
+  cors:
+    allowed-origins:
+      - "http://localhost:5174"

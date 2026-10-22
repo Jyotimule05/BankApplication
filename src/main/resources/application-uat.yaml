@@ -1,0 +1,6 @@
+spring :
+  datasource:
+    url:
+      jdbc:mysql://uat-db:3306/uat_db
+    username: uat_user
+    password: uat_password
