@@ -37,4 +37,35 @@ public class EmailServiceImpl implements EmailService {
 
         mailSender.send(message);
     }
+
+    @Override
+    public void sendDepositSuccessEmail(
+            String toEmail,
+            String accountNumber,
+            String amount,
+            String balance,
+            String transactionDate){
+
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(fromEmail);
+        message.setTo(toEmail);
+        message.setSubject("Deposit Successful - BankApplication");
+
+        message.setText(
+                "Dear Customer,\n\n" +
+                        "Your deposit has been completed successfully.\n\n" +
+                        "Account Number: " + accountNumber + "\n" +
+                        "Amount Deposited: Rs. " + amount + "\n" +
+                        "Available Balance: Rs. " + balance + "\n" +
+                        "Transaction Date: " + transactionDate + "\n\n" +
+                        "Transaction Status: SUCCESSFUL\n\n" +
+                        "Thank you for banking with us.\n\n" +
+                        "Regards,\n" +
+                        "BankApplication Team"
+        );
+
+        mailSender.send(message);
+    }
+
 }

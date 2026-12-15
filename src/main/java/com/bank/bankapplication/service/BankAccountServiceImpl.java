@@ -10,7 +10,9 @@ import com.bank.bankapplication.entity.UserEntity;
 import com.bank.bankapplication.repository.BankAccountRepository;
 import com.bank.bankapplication.repository.TransactionRepository;
 import com.bank.bankapplication.repository.UserRepository;
+import com.bank.bankapplication.Kafka.DepositEvent;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,21 +29,23 @@ public class BankAccountServiceImpl implements BankAccountService {
     private final BankAccountRepository bankAccountRepository;
     private final UserRepository userRepository;
     private final TransactionRepository transactionRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BankAccountServiceImpl(
             BankAccountRepository bankAccountRepository,
             UserRepository userRepository,
-            TransactionRepository transactionRepository) {
+            TransactionRepository transactionRepository,
+            ApplicationEventPublisher eventPublisher) {
 
         this.bankAccountRepository = bankAccountRepository;
         this.userRepository = userRepository;
         this.transactionRepository = transactionRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     // CREATE BANK ACCOUNT
     @Override
-    public BankAccountResponse createAccount(
-            CreateAccountRequest request) {
+    public BankAccountResponse createAccount(CreateAccountRequest request) {
 
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
@@ -71,8 +75,7 @@ public class BankAccountServiceImpl implements BankAccountService {
         account.setCreatedAt(LocalDateTime.now());
         account.setUser(user);
 
-        BankAccount savedAccount =
-                bankAccountRepository.save(account);
+        BankAccount savedAccount = bankAccountRepository.save(account);
 
         return new BankAccountResponse(
                 "Bank account created successfully",
@@ -169,8 +172,7 @@ public class BankAccountServiceImpl implements BankAccountService {
         }
 
         // 4. Check account status
-        if (!"ACTIVE".equalsIgnoreCase(
-                account.getStatus())) {
+        if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
 
             throw new IllegalStateException(
                     "Cannot deposit into an inactive account");
@@ -179,8 +181,7 @@ public class BankAccountServiceImpl implements BankAccountService {
         // 5. Validate deposit amount
         if (request == null
                 || request.getAmount() == null
-                || request.getAmount().compareTo(
-                BigDecimal.ZERO) <= 0) {
+                || request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
 
             throw new IllegalArgumentException(
                     "Deposit amount must be greater than zero");
@@ -202,16 +203,31 @@ public class BankAccountServiceImpl implements BankAccountService {
                 bankAccountRepository.save(account);
 
         // 8. Record transaction details
+        LocalDateTime transactionDate = LocalDateTime.now();
+
         TransactionEntity transaction = new TransactionEntity();
 
         transaction.setAccount(savedAccount);
         transaction.setAmount(amount);
         transaction.setTransactionType("DEPOSIT");
-        transaction.setTransactionDate(LocalDateTime.now());
+        transaction.setTransactionDate(transactionDate);
 
         transactionRepository.save(transaction);
 
-        // 9. Return updated account details
+        // 9. Publish deposit event for Kafka
+        DepositEvent event = new DepositEvent(
+                savedAccount.getId(),
+                savedAccount.getAccountNumber(),
+                amount,
+                savedAccount.getBalance(),
+                transactionDate
+        );
+
+        eventPublisher.publishEvent(event);
+
+        System.out.println("Deposit event published!");
+
+        // 10. Return updated account details
         return new BankAccountResponse(
                 "Money deposited successfully",
                 savedAccount.getId(),

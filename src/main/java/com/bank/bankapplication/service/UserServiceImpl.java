@@ -16,8 +16,10 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Transactional
 public class UserServiceImpl implements UserService {
 
     private static final Logger logger =
@@ -41,40 +43,54 @@ public class UserServiceImpl implements UserService {
         this.emailService = emailService;
     }
 
-    // Register user
+    // Register new customer
     @Override
     public RegistrationResponse registerUser(
             RegistrationRequest registrationRequest) {
 
-        if (userRepository.existsByEmail(
-                registrationRequest.getEmail())) {
+        String email = registrationRequest.getEmail()
+                .trim()
+                .toLowerCase();
+
+        String mobileNumber =
+                registrationRequest.getMobileNumber().trim();
+
+        // Check duplicate email
+        if (userRepository.existsByEmail(email)) {
             throw new DuplicateResourceException(
                     "Email already registered");
         }
 
-        if (userRepository.existsByMobileNumber(
-                registrationRequest.getMobileNumber())) {
+        // Check duplicate mobile number
+        if (userRepository.existsByMobileNumber(mobileNumber)) {
             throw new DuplicateResourceException(
                     "Mobile number already registered");
         }
 
         UserEntity user = new UserEntity();
 
-        user.setFirstName(registrationRequest.getFirstName());
-        user.setLastName(registrationRequest.getLastName());
-        user.setEmail(registrationRequest.getEmail());
-        user.setMobileNumber(registrationRequest.getMobileNumber());
+        user.setFirstName(
+                registrationRequest.getFirstName().trim());
 
-        // Encrypt password
+        user.setLastName(
+                registrationRequest.getLastName().trim());
+
+        user.setEmail(email);
+        user.setMobileNumber(mobileNumber);
+
+        // Always store an encoded password
         user.setPassword(
                 passwordEncoder.encode(
                         registrationRequest.getPassword()));
 
-        // Set default role
+        // Default customer role
         user.setRole("CUSTOMER");
 
-        // Save user
+        // Save customer in database
         UserEntity savedUser = userRepository.save(user);
+
+        logger.info("Customer registered successfully: {}",
+                savedUser.getEmail());
 
         return new RegistrationResponse(
                 "User registered successfully",
@@ -86,63 +102,72 @@ public class UserServiceImpl implements UserService {
         );
     }
 
-    // Login user
+    // Login customer using email or mobile number
     @Override
+    @Transactional(readOnly = true)
     public LoginResponse loginUser(LoginRequest loginRequest) {
 
-        String login = loginRequest.getLogin();
+        // Validate request
+        if (loginRequest == null
+                || loginRequest.getLogin() == null
+                || loginRequest.getLogin().isBlank()
+                || loginRequest.getPassword() == null
+                || loginRequest.getPassword().isBlank()) {
 
-        if (login == null || login.isBlank()) {
             throw new UnauthorizedException(
-                    "Invalid email/mobile or password");
+                    "Email/mobile and password are required");
         }
 
+        String login = loginRequest.getLogin().trim();
         UserEntity user;
 
-        // Find user by email or mobile number
+        // Find customer using email or mobile
         if (login.contains("@")) {
-            user = userRepository.findByEmail(login)
+
+            String email = login.toLowerCase();
+
+            user = userRepository.findByEmail(email)
                     .orElseThrow(() ->
                             new UnauthorizedException(
                                     "Invalid email/mobile or password"));
+
         } else {
+
             user = userRepository.findByMobileNumber(login)
                     .orElseThrow(() ->
                             new UnauthorizedException(
                                     "Invalid email/mobile or password"));
         }
 
-        // Check password
-        boolean passwordMatches = passwordEncoder.matches(
+        // Verify password using PasswordEncoder
+        if (!passwordEncoder.matches(
                 loginRequest.getPassword(),
-                user.getPassword());
+                user.getPassword())) {
 
-        if (!passwordMatches) {
+            logger.warn("Login failed: invalid credentials");
+
             throw new UnauthorizedException(
                     "Invalid email/mobile or password");
         }
 
-        // Generate JWT token
+        // Generate JWT token after successful authentication
         String token = jwtService.generateToken(
                 user.getEmail(),
                 user.getRole());
 
-        // Send login success email using EmailServiceImpl
+        logger.info("Customer login successful: {}",
+                user.getEmail());
+
+        // Send login success email without failing login
         try {
             emailService.sendLoginSuccessEmail(user.getEmail());
 
-            logger.info(
-                    "Login success email sent to: {}",
-                    user.getEmail());
-
         } catch (Exception e) {
             logger.error(
-                    "Login successful, but email could not be sent to: {}",
-                    user.getEmail(),
-                    e);
+                    "Login succeeded, but email sending failed");
         }
 
-        // Return login response
+        // Return successful login response
         return new LoginResponse(
                 "Login Successful",
                 token,

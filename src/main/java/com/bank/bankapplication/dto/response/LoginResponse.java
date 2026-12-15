@@ -23,4 +23,7 @@ public class LoginResponse {
         this.email= email;
         this.role = role;
     }
+    public LoginResponse(){
+
+    }
 }
