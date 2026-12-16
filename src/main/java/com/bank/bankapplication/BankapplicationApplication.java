@@ -7,7 +7,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class BankapplicationApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(BankapplicationApplication.class, args);
+
+        SpringApplication.run(BankapplicationApplication.class, args);
 	}
 
 }
